@@ -2,16 +2,30 @@ import { storage } from '../utils/storage.js';
 
 const API_BASE = 'http://localhost:3001';
 
-// Register message listener synchronously
-chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  console.log('Received message:', request.type);
+const ALLOWED_API_PREFIXES = [
+  '/api/profile',
+  '/api/applications',
+  '/api/jobs',
+  '/api/ai/status',
+  '/api/ai/analyze-match',
+  '/api/security/overview',
+];
 
-  // Use an async function to handle the logic and send the response back
+function isAllowedEndpoint(endpoint) {
+  if (typeof endpoint !== 'string') return false;
+  if (!endpoint.startsWith('/api/')) return false;
+  if (endpoint.includes('..') || endpoint.includes('\\') || endpoint.includes('://')) return false;
+  const pathOnly = endpoint.split('?')[0];
+  return ALLOWED_API_PREFIXES.some((prefix) => pathOnly === prefix || pathOnly.startsWith(`${prefix}/`));
+}
+
+// Register message listener synchronously
+chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
   const handleMessage = async () => {
     try {
-      switch (request.type) {
+      switch (request?.type) {
         case 'LOGIN':
-          return await handleLogin(request.payload);
+          return await handleLogin(request.payload || {});
         case 'LOGOUT':
           return await handleLogout();
         case 'GET_STATUS':
@@ -19,17 +33,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         case 'GET_PROFILE':
           return await handleGetProfile();
         case 'API_REQUEST':
-          return await handleApiRequest(request.payload);
+          return await handleApiRequest(request.payload || {});
         case 'TRACK_APPLICATION':
-          return await handleTrackApplication(request.payload);
+          return await handleTrackApplication(request.payload || {});
         case 'FILL_PAGE':
           return await handleFillPage();
         default:
           throw new Error('Unknown message type');
       }
     } catch (error) {
-      console.error('Error handling message:', error);
-      return { success: false, error: error.message };
+      return { success: false, error: error.message || 'Request failed' };
     }
   };
 
@@ -37,36 +50,50 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     sendResponse(response);
   });
 
-  return true; // Keep message channel open for async response
+  return true;
 });
 
-// Handlers
 async function handleLogin({ email, password }) {
   try {
     const response = await fetch(`${API_BASE}/api/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
       body: JSON.stringify({ email, password }),
     });
 
     if (!response.ok) {
-      throw new Error('Login failed');
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.error || 'Invalid email or password.');
     }
 
     const data = await response.json();
     await storage.setToken(data.token);
-    
-    // Fetch profile immediately after login
     await handleGetProfile();
 
     return { success: true };
   } catch (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: error.message || 'Sign in failed.' };
   }
 }
 
 async function handleLogout() {
-  await storage.clearAll();
+  try {
+    const token = await storage.getToken();
+    if (token) {
+      await fetch(`${API_BASE}/api/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      }).catch(() => {});
+    }
+  } finally {
+    await storage.clearAll();
+  }
   return { success: true };
 }
 
@@ -74,7 +101,7 @@ async function handleGetStatus() {
   const token = await storage.getToken();
   const profile = await storage.getProfile();
   return {
-    isAuthenticated: !!token,
+    isAuthenticated: Boolean(token),
     profile,
   };
 }
@@ -95,27 +122,38 @@ async function handleGetProfile() {
 }
 
 async function handleApiRequest({ endpoint, method = 'GET', body }) {
+  if (!isAllowedEndpoint(endpoint)) {
+    throw new Error('Disallowed API endpoint');
+  }
+
   const token = await storage.getToken();
   if (!token) throw new Error('Not authenticated');
 
+  const safeMethod = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(String(method).toUpperCase())
+    ? String(method).toUpperCase()
+    : 'GET';
+
   const options = {
-    method,
+    method: safeMethod,
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
     },
   };
 
-  if (body) options.body = JSON.stringify(body);
+  if (body && safeMethod !== 'GET') {
+    options.body = JSON.stringify(body);
+  }
 
   const response = await fetch(`${API_BASE}${endpoint}`, options);
-  if (!response.ok) throw new Error(`API request failed: ${response.statusText}`);
+  if (!response.ok) throw new Error(`API request failed (${response.status})`);
 
   const data = await response.json();
   return { success: true, data };
 }
 
-async function handleTrackApplication({ jobTitle, company, source, sourceUrl }) {
+async function handleTrackApplication({ jobTitle, job_title, company, source, sourceUrl, source_url }) {
   const token = await storage.getToken();
   if (!token) return { success: false, error: 'Not authenticated' };
 
@@ -125,8 +163,15 @@ async function handleTrackApplication({ jobTitle, company, source, sourceUrl }) 
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
       },
-      body: JSON.stringify({ title: jobTitle, company, source, url: sourceUrl }),
+      body: JSON.stringify({
+        job_title: job_title || jobTitle,
+        company,
+        source: source || 'Extension',
+        source_url: source_url || sourceUrl || '',
+        status: 'applied',
+      }),
     });
 
     if (!response.ok) throw new Error('Failed to track application');
@@ -138,7 +183,7 @@ async function handleTrackApplication({ jobTitle, company, source, sourceUrl }) 
 
 async function handleFillPage() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab) {
+  if (tab?.id) {
     chrome.tabs.sendMessage(tab.id, { type: 'TRIGGER_AUTOFILL' });
     return { success: true };
   }

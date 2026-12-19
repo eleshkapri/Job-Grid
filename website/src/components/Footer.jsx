@@ -1,102 +1,168 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import ThemeToggle from './ThemeToggle';
+import { apiRequest } from '../services/api';
+
+const FOOTER_COLUMNS = [
+  {
+    heading: 'Platform',
+    links: [
+      { label: 'Live Job Feed', to: '/jobs' },
+      { label: 'ATS & Referral Studio', to: '/ats' },
+      { label: 'Workspace Dashboard', to: '/dashboard' },
+      { label: 'Pipeline Tracker', to: '/applications' },
+      { label: 'Private Resume Vault', to: '/profile' },
+    ],
+  },
+  {
+    heading: 'Tools',
+    links: [
+      { label: 'Chrome MV3 Extension', to: '/extension' },
+      { label: 'Interactive Demo', to: '/#how-it-works' },
+      { label: 'Contact Support', to: '/contact' },
+    ],
+  },
+  {
+    heading: 'Legal',
+    links: [
+      { label: 'Privacy Policy', to: '/privacy' },
+      { label: 'Terms of Service', to: '/terms' },
+      { label: 'Trust & Safety', to: '/privacy' },
+    ],
+  },
+];
 
 export default function Footer() {
+  const [status, setStatus] = useState({ label: 'Checking API...', tone: 'idle', latencyMs: null });
+
+  useEffect(() => {
+    let active = true;
+    const started = performance.now();
+    apiRequest('/api/health').then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        const ms = Math.max(1, Math.round(performance.now() - started));
+        setStatus({ label: 'All systems normal', tone: 'ok', latencyMs: ms });
+      } else {
+        setStatus({ label: 'API unreachable', tone: 'warn', latencyMs: null });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const dotColor =
+    status.tone === 'ok'
+      ? 'var(--signal)'
+      : status.tone === 'warn'
+        ? 'var(--warn)'
+        : 'var(--text-tertiary)';
+
   return (
-    <footer className="bg-surface-950 border-t border-white/10 pt-16 pb-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-12 md:gap-8">
-          <div className="col-span-1 md:col-span-1">
-            <Link to="/" className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-primary-600 to-accent-400 flex items-center justify-center font-bold text-white shadow-lg shadow-primary-500/20">
-                J
-              </div>
-              <span className="font-bold text-xl text-white tracking-tight">Job Grid</span>
+    <footer className="relative z-10 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] mt-auto overflow-hidden">
+      {/* Subtle top hairline shimmer */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px"
+        style={{
+          background:
+            'linear-gradient(90deg, transparent 5%, var(--accent-border) 50%, transparent 95%)',
+        }}
+      />
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 sm:pt-16 pb-8">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 lg:gap-12">
+          {/* Brand & Live System Status Column */}
+          <div className="md:col-span-5 space-y-5">
+            <Link to="/" className="inline-flex items-center gap-2.5 group">
+              <span className="w-8 h-8 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] flex items-center justify-center font-bold text-xs tracking-tight group-hover:scale-105 transition-transform">
+                JG
+              </span>
+              <span className="font-semibold text-[16px] tracking-tight text-[var(--text-primary)]">
+                Job Grid
+              </span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-[var(--text-tertiary)]">
+                v2.6
+              </span>
             </Link>
-            <p className="text-gray-400 text-sm mb-6 leading-relaxed">
-              Apply to jobs everywhere, automatically. Your job search on autopilot.
+
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed max-w-sm">
+              One master candidate profile. Discover live ATS openings, autofill locally with Chrome MV3, run ATS gap audits, and manage your pipeline inside a hardened SQLite workspace.
             </p>
-            <div className="flex gap-4">
-              <a href="https://github.com/eleshkapri/Job-Grid" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-primary-400 hover:scale-110 transition-all p-1" title="GitHub">
-                <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path fillRule="evenodd" d="M12C6.477 2 2 6.477 2 12c0 4.42 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.462-1.11-1.462-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.379.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.578.688.48C19.138 20.161 22 16.416 22 12c0-5.523-4.477-10-10-10z" clipRule="evenodd" />
+
+            {/* Live Status Pill + Single-line GitHub Repository Pill */}
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-[11px] font-mono text-[var(--text-primary)] whitespace-nowrap"
+              >
+                <span className="relative flex h-2 w-2 shrink-0">
+                  {status.tone === 'ok' && (
+                    <span
+                      className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-60"
+                      style={{ backgroundColor: dotColor }}
+                    />
+                  )}
+                  <span
+                    className="relative inline-flex h-2 w-2 rounded-full"
+                    style={{ backgroundColor: dotColor }}
+                  />
+                </span>
+                <span>{status.label}</span>
+              </div>
+
+              <a
+                href="https://github.com/eleshkapri/Job-Grid"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-1.5 text-[11px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors whitespace-nowrap"
+              >
+                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.462-1.11-1.462-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.379.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.578.688.48C19.138 20.161 22 16.416 22 12c0-5.523-4.477-10-10-10z" />
                 </svg>
-              </a>
-              <a href="https://twitter.com" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-accent-400 hover:scale-110 transition-all p-1" title="Twitter">
-                <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M8.29 20.251c7.547 0 11.675-6.253 11.675-11.675 0-.178 0-.355-.012-.53A8.348 8.348 0 0022 5.92a8.19 8.19 0 01-2.357.646 4.118 4.118 0 001.804-2.27 8.224 8.224 0 01-2.605.996 4.107 4.107 0 00-6.993 3.743 11.65 11.65 0 01-8.457-4.287 4.106 4.106 0 001.27 5.477A4.072 4.072 0 012.8 9.713v.052a4.105 4.105 0 003.292 4.022 4.095 4.095 0 01-1.853.07 4.108 4.108 0 003.834 2.85A8.233 8.233 0 012 18.407a11.616 11.616 0 006.29 1.84" />
-                </svg>
+                <span>eleshkapri/Job-Grid</span>
+                <span aria-hidden="true">↗</span>
               </a>
             </div>
           </div>
-          
-          <div>
-            <h3 className="text-xs font-bold text-gray-300 tracking-wider uppercase mb-4">Product</h3>
-            <ul className="space-y-3">
-              <li>
-                <button
-                  onClick={() => {
-                    const el = document.getElementById('features');
-                    if (el) {
-                      const y = el.getBoundingClientRect().top + window.pageYOffset - 90;
-                      window.scrollTo({ top: y, behavior: 'smooth' });
-                    } else {
-                      window.location.href = '/#features';
-                    }
-                  }}
-                  className="text-gray-400 hover:text-white transition-colors text-sm cursor-pointer"
-                >
-                  Features
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => {
-                    const el = document.getElementById('how-it-works');
-                    if (el) {
-                      const y = el.getBoundingClientRect().top + window.pageYOffset - 90;
-                      window.scrollTo({ top: y, behavior: 'smooth' });
-                    } else {
-                      window.location.href = '/#how-it-works';
-                    }
-                  }}
-                  className="text-gray-400 hover:text-white transition-colors text-sm cursor-pointer"
-                >
-                  How It Works
-                </button>
-              </li>
-              <li><Link to="/extension" className="text-gray-400 hover:text-white transition-colors text-sm">Chrome Extension</Link></li>
-              <li><Link to="/jobs" className="text-gray-400 hover:text-white transition-colors text-sm">Browse Jobs</Link></li>
-            </ul>
-          </div>
-          
-          <div>
-            <h3 className="text-xs font-bold text-gray-300 tracking-wider uppercase mb-4">Company</h3>
-            <ul className="space-y-3">
-              <li><Link to="/" className="text-gray-400 hover:text-white transition-colors text-sm">About Us</Link></li>
-              <li><Link to="/jobs" className="text-gray-400 hover:text-white transition-colors text-sm">Job Openings</Link></li>
-              <li><Link to="/extension" className="text-gray-400 hover:text-white transition-colors text-sm">Extension Setup</Link></li>
-              <li><Link to="/contact" className="text-gray-400 hover:text-white transition-colors text-sm">Contact Support</Link></li>
-            </ul>
-          </div>
-          
-          <div>
-            <h3 className="text-xs font-bold text-gray-300 tracking-wider uppercase mb-4">Legal</h3>
-            <ul className="space-y-3">
-              <li><Link to="/privacy" className="text-gray-400 hover:text-white transition-colors text-sm">Privacy Policy</Link></li>
-              <li><Link to="/terms" className="text-gray-400 hover:text-white transition-colors text-sm">Terms of Service</Link></li>
-              <li><Link to="/security" className="text-gray-400 hover:text-white transition-colors text-sm">Security Disclosures</Link></li>
-            </ul>
+
+          {/* 3 Clean Functional Columns (Dev-SaaS Minimalism) */}
+          <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8">
+            {FOOTER_COLUMNS.map((col) => (
+              <div key={col.heading}>
+                <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--text-primary)] mb-4">
+                  {col.heading}
+                </h3>
+                <ul className="space-y-2.5 text-sm">
+                  {col.links.map((item) => (
+                    <li key={item.label}>
+                      <Link
+                        to={item.to}
+                        className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+                      >
+                        {item.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
         </div>
-        
-        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-gray-500 text-sm">
-            &copy; {new Date().getFullYear()} Job Grid. All rights reserved.
-          </p>
-          <div>
-            <span className="text-gray-500 text-sm flex items-center gap-1">
-              Made with <span className="text-red-500">♥</span> for freshers
-            </span>
+
+        {/* Bottom Utility Meta Bar (Copyright + Stack + Theme Switcher) */}
+        <div className="mt-12 pt-6 border-t border-[var(--border-hairline)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-[var(--text-tertiary)]">
+            <span>© {new Date().getFullYear()} Job Grid</span>
+            <span aria-hidden="true">·</span>
+            <span>React 18 · Express 5 · SQLite WAL · MV3</span>
+            <span aria-hidden="true" className="hidden sm:inline">·</span>
+            <span>Zero third-party passwords</span>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-[11px] font-mono text-[var(--text-tertiary)]">Theme</span>
+            <ThemeToggle compact />
           </div>
         </div>
       </div>

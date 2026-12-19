@@ -1,286 +1,253 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '../features/auth/AuthContext';
+import { apiRequest } from '../services/api';
+import StatusPill from './StatusPill';
 
 export default function AiCoreSyncModal({ isOpen, onClose }) {
-  const { user, token, updateUser } = useAuth();
-  const [activeTab, setActiveTab] = useState('match'); // 'match' | 'optimize' | 'diagnostics'
+  const { isAuthenticated, updateUser } = useAuth();
+  const [activeTab, setActiveTab] = useState('match');
   const [statusData, setStatusData] = useState(null);
-  
-  // Match scanner state
-  const [targetJob, setTargetJob] = useState('Frontend Engineer (React)');
+
+  const [targetJob, setTargetJob] = useState('Full Stack Engineer (React, Node.js)');
   const [targetCompany, setTargetCompany] = useState('Stripe');
+  const [jobDescription, setJobDescription] = useState(
+    'Experience with React, Node.js, TypeScript, SQLite/SQL, REST API security, and Git.'
+  );
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState(null);
-  
-  // Profile optimizer state
-  const [targetRole, setTargetRole] = useState('Frontend Developer');
-  const [optimizing, setOptimizing] = useState(false);
-  const [optimizeMessage, setOptimizeMessage] = useState('');
-  const [copiedPitch, setCopiedPitch] = useState(false);
+  const [analysisError, setAnalysisError] = useState('');
 
-  // Fetch live AI Core diagnostics
+  const [targetRole, setTargetRole] = useState('Full Stack Developer');
+  const [optimizing, setOptimizing] = useState(false);
+  const [optimizeMsg, setOptimizeMsg] = useState({ tone: 'neutral', text: '' });
+  const [copied, setCopied] = useState(false);
+
   useEffect(() => {
     if (!isOpen) return;
-    fetch('/api/ai/status')
-      .then(res => res.json())
-      .then(data => setStatusData(data))
-      .catch(() => {});
+    apiRequest('/api/ai/status').then((res) => {
+      if (res.ok && res.data) setStatusData(res.data);
+    });
   }, [isOpen]);
 
-  const handleRunMatchAnalysis = async (e) => {
+  const handleAnalyze = async (e) => {
     e?.preventDefault();
-    if (!targetJob) return;
-
+    if (!targetJob.trim()) return;
     setAnalyzing(true);
+    setAnalysisError('');
     setAnalysisResult(null);
 
-    try {
-      const res = await fetch('/api/ai/analyze-match', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: token ? `Bearer ${token}` : ''
-        },
-        body: JSON.stringify({
-          job_title: targetJob,
-          company: targetCompany,
-          job_description: 'Looking for experience in React, TypeScript, modern state management, REST APIs, and UI architecture.'
-        })
-      });
+    const res = await apiRequest('/api/ai/analyze-match', {
+      method: 'POST',
+      body: {
+        job_title: targetJob.trim(),
+        company: targetCompany.trim(),
+        job_description: jobDescription.trim(),
+      },
+    });
 
-      if (res.ok) {
-        const data = await res.json();
-        setAnalysisResult(data);
-      } else {
-        // Fallback simulation for unauthenticated guest
-        setAnalysisResult({
-          matchScore: 88,
-          matchedSkills: ['React', 'JavaScript', 'HTML', 'CSS', 'Git'],
-          missingSkills: ['TypeScript', 'GraphQL'],
-          atsOptimizationSuggestions: [
-            'Add TypeScript and GraphQL to your skills profile to achieve 95%+ match.',
-            'Include quantified impact metrics in your professional summary.',
-            'Profile structured for maximum ATS pass-rate.'
-          ],
-          tailoredPitch: `Dear Hiring Team at ${targetCompany || 'the company'},\n\nI am applying for the ${targetJob} role. My experience building modern React web apps aligns strongly with your tech stack. I look forward to connecting.`
-        });
-      }
-    } catch (err) {
-      console.error('AI match analysis error:', err);
-    } finally {
-      setAnalyzing(false);
+    if (res.ok) {
+      setAnalysisResult(res.data);
+    } else if (res.status === 401) {
+      setAnalysisError('Sign in to score matches against your real saved profile and skills.');
+    } else {
+      setAnalysisError(res.error || 'Could not complete ATS match analysis.');
     }
+    setAnalyzing(false);
   };
 
-  const handleRunProfileOptimizer = async () => {
-    if (!token) {
-      setOptimizeMessage('Please log in or create an account to auto-sync optimizations to your profile database.');
+  const handleOptimize = async () => {
+    if (!isAuthenticated) {
+      setOptimizeMsg({
+        tone: 'warn',
+        text: 'Please sign in first to synchronize optimizations into your SQLite profile.',
+      });
       return;
     }
-
     setOptimizing(true);
-    setOptimizeMessage('');
-
-    try {
-      const res = await fetch('/api/ai/optimize-profile', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ targetRole })
+    setOptimizeMsg({ tone: 'neutral', text: '' });
+    const res = await apiRequest('/api/ai/optimize-profile', {
+      method: 'POST',
+      body: { targetRole: targetRole.trim() || 'Full Stack Developer' },
+    });
+    if (res.ok) {
+      setOptimizeMsg({
+        tone: 'signal',
+        text: res.data?.message || 'Profile headline, summary, and skills saved to SQLite.',
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        setOptimizeMessage('✓ Profile ATS keywords & headline successfully optimized and saved to database!');
-        if (updateUser) {
-          updateUser({ headline: data.headline });
-        }
-      } else {
-        setOptimizeMessage('Optimization failed. Please try again.');
+      if (updateUser && res.data?.headline) {
+        updateUser({ headline: res.data.headline });
       }
-    } catch (err) {
-      setOptimizeMessage('Error synchronizing with AI Core.');
-    } finally {
-      setOptimizing(false);
+    } else {
+      setOptimizeMsg({ tone: 'danger', text: res.error || 'Optimization failed.' });
     }
+    setOptimizing(false);
   };
 
-  const copyPitchToClipboard = () => {
+  const copyPitch = async () => {
     if (!analysisResult?.tailoredPitch) return;
-    navigator.clipboard.writeText(analysisResult.tailoredPitch);
-    setCopiedPitch(true);
-    setTimeout(() => setCopiedPitch(false), 3000);
+    await navigator.clipboard.writeText(analysisResult.tailoredPitch);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2200);
   };
 
   if (!isOpen) return null;
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm overflow-y-auto">
         <motion.div
-          initial={{ opacity: 0, scale: 0.94, y: 15 }}
+          initial={{ opacity: 0, scale: 0.96, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.94, y: 15 }}
-          transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-          className="card-glass w-full max-w-2xl bg-surface-900 border border-primary-500/40 rounded-2xl sm:rounded-3xl shadow-2xl shadow-primary-500/20 overflow-hidden my-auto max-h-[90vh] flex flex-col"
+          exit={{ opacity: 0, scale: 0.96, y: 12 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          className="jg-card w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-[var(--shadow-lg)] my-auto"
         >
-          {/* Modal Header */}
-          <div className="p-4 sm:p-6 border-b border-white/10 bg-surface-950/60 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-primary-500 to-purple-500 flex items-center justify-center text-lg sm:text-xl shadow-lg shadow-primary-500/30 shrink-0">
-                🤖
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2 truncate">
-                  <span>AI Core Sync Engine</span>
-                  <span className="text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono">
-                    v2.6 Live
-                  </span>
+          {/* Header */}
+          <div className="px-5 py-4 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3 bg-[var(--bg-subtle)]">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-base sm:text-lg font-bold text-[var(--text-primary)]">
+                  ATS Matcher & Live Diagnostics
                 </h3>
-                <p className="text-[11px] sm:text-xs text-gray-400 truncate">Intelligent ATS Matching, Keyword Analyzer & Vector Sync</p>
+                <StatusPill tone="signal" pulse>Operational</StatusPill>
               </div>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-snug">
+                Keyword overlap, profile optimizer, and live server telemetry
+              </p>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-gray-400 hover:text-white transition-colors cursor-pointer shrink-0 ml-2"
+              aria-label="Close modal"
+              className="w-8 h-8 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
             >
               ✕
             </button>
           </div>
 
-          {/* Navigation Sub-tabs */}
-          <div className="px-4 sm:px-6 pt-3 border-b border-white/10 bg-surface-950/30 flex gap-2 overflow-x-auto shrink-0">
-            <button
-              onClick={() => setActiveTab('match')}
-              className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-t-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap border-b-2 ${
-                activeTab === 'match'
-                  ? 'border-primary-500 text-primary-300 bg-white/5'
-                  : 'border-transparent text-gray-400 hover:text-white'
-              }`}
-            >
-              <span>⚡</span> ATS Match Score
-            </button>
-            <button
-              onClick={() => setActiveTab('optimize')}
-              className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-t-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap border-b-2 ${
-                activeTab === 'optimize'
-                  ? 'border-purple-500 text-purple-300 bg-white/5'
-                  : 'border-transparent text-gray-400 hover:text-white'
-              }`}
-            >
-              <span>✨</span> 1-Click Optimize
-            </button>
-            <button
-              onClick={() => setActiveTab('diagnostics')}
-              className={`px-3 sm:px-4 py-2 sm:py-2.5 rounded-t-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap border-b-2 ${
-                activeTab === 'diagnostics'
-                  ? 'border-emerald-500 text-emerald-300 bg-white/5'
-                  : 'border-transparent text-gray-400 hover:text-white'
-              }`}
-            >
-              <span>📊</span> Live Diagnostics
-            </button>
+          {/* Tabs */}
+          <div className="px-4 sm:px-5 pt-2.5 border-b border-[var(--border-hairline)] flex gap-1 sm:gap-2 bg-[var(--bg-surface)]">
+            {[
+              { id: 'match', label: 'ATS Match Score', short: 'Match' },
+              { id: 'optimize', label: 'Profile Optimizer', short: 'Optimize' },
+              { id: 'diagnostics', label: 'Live Diagnostics', short: 'Diagnostics' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex-1 sm:flex-none px-2.5 sm:px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === tab.id
+                    ? 'border-[var(--accent)] text-[var(--accent)]'
+                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span className="sm:hidden">{tab.short}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
+              </button>
+            ))}
           </div>
 
-          {/* Modal Body Content with Scroll */}
-          <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4">
-            
-            {/* Tab 1: ATS Job Match Scanner */}
+          {/* Body */}
+          <div className="p-5 overflow-y-auto flex-1 space-y-4">
             {activeTab === 'match' && (
-              <div className="space-y-4 animate-fade-in text-xs sm:text-sm">
-                <form onSubmit={handleRunMatchAnalysis} className="space-y-3">
+              <div className="space-y-4">
+                <form onSubmit={handleAnalyze} className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-400 uppercase mb-1">Target Job Title</label>
+                      <label className="jg-label">Target Job Title</label>
                       <input
                         type="text"
+                        required
+                        className="jg-input"
                         value={targetJob}
                         onChange={(e) => setTargetJob(e.target.value)}
-                        placeholder="e.g. Frontend Engineer"
-                        className="input-field text-xs sm:text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-400 uppercase mb-1">Company (Optional)</label>
+                      <label className="jg-label">Company</label>
                       <input
                         type="text"
+                        className="jg-input"
                         value={targetCompany}
                         onChange={(e) => setTargetCompany(e.target.value)}
-                        placeholder="e.g. Stripe, Linear"
-                        className="input-field text-xs sm:text-sm"
                       />
                     </div>
                   </div>
-
-                  <button
-                    type="submit"
-                    disabled={analyzing}
-                    className="btn-primary w-full py-2.5 text-xs sm:text-sm font-semibold shadow-lg shadow-primary-500/25 disabled:opacity-50"
-                  >
-                    {analyzing ? 'Scanning Candidate Vector against ATS...' : 'Run ATS Match Analysis ⚡'}
+                  <div>
+                    <label className="jg-label">Role Keywords / Description</label>
+                    <textarea
+                      rows={3}
+                      className="jg-input resize-y"
+                      value={jobDescription}
+                      onChange={(e) => setJobDescription(e.target.value)}
+                    />
+                  </div>
+                  <button type="submit" disabled={analyzing} className="jg-btn-primary w-full py-2.5">
+                    {analyzing ? 'Analyzing against your profile...' : 'Run ATS Match Analysis'}
                   </button>
                 </form>
 
-                {/* Analysis Results Display */}
+                {analysisError && (
+                  <div className="p-3 rounded-xl border border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn)] text-xs font-medium">
+                    {analysisError}
+                  </div>
+                )}
+
                 {analysisResult && (
-                  <div className="mt-4 space-y-4 p-4 rounded-2xl bg-surface-950/70 border border-white/10 animate-slide-up">
-                    {/* Score Bar */}
-                    <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                  <div className="jg-panel p-4 space-y-4 animate-jg-in">
+                    <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
                       <div>
-                        <div className="text-xs text-gray-400 font-medium">ATS Match Score</div>
-                        <div className="text-2xl sm:text-3xl font-extrabold text-white">
-                          <span className={analysisResult.matchScore >= 80 ? 'text-emerald-400' : 'text-amber-400'}>
-                            {analysisResult.matchScore}%
-                          </span>
+                        <span className="jg-label mb-0.5">Match Score</span>
+                        <div className="text-3xl font-bold font-mono text-[var(--text-primary)]">
+                          {analysisResult.matchScore}%
                         </div>
                       </div>
-                      <span className="badge-success text-xs sm:text-sm py-1 px-3">
-                        {analysisResult.matchScore >= 80 ? 'High ATS Pass Rate' : 'Moderate Match'}
-                      </span>
+                      <StatusPill tone={analysisResult.matchScore >= 75 ? 'signal' : 'warn'}>
+                        {analysisResult.matchScore >= 75 ? 'Strong alignment' : 'Room to improve'}
+                      </StatusPill>
                     </div>
 
-                    {/* Matched & Missing Skills */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <div className="text-[11px] font-bold text-emerald-400 uppercase mb-1.5">✓ Matched Keywords</div>
+                        <span className="jg-label">Matched Skills</span>
                         <div className="flex flex-wrap gap-1.5">
-                          {analysisResult.matchedSkills?.map((s) => (
-                            <span key={s} className="badge-success text-[10px] sm:text-xs">
-                              {s}
-                            </span>
-                          ))}
+                          {(analysisResult.matchedSkills || []).length > 0 ? (
+                            analysisResult.matchedSkills.map((s) => (
+                              <StatusPill key={s} tone="signal">{s}</StatusPill>
+                            ))
+                          ) : (
+                            <span className="text-xs text-[var(--text-tertiary)]">None yet — add skills in Profile.</span>
+                          )}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] font-bold text-amber-400 uppercase mb-1.5">⚡ Recommended Additions</div>
+                        <span className="jg-label">Missing Keywords</span>
                         <div className="flex flex-wrap gap-1.5">
-                          {analysisResult.missingSkills?.map((s) => (
-                            <span key={s} className="badge-warning text-[10px] sm:text-xs">
-                              +{s}
-                            </span>
+                          {(analysisResult.missingSkills || []).map((s) => (
+                            <StatusPill key={s} tone="warn">+{s}</StatusPill>
                           ))}
                         </div>
                       </div>
                     </div>
 
-                    {/* Tailored Cover Pitch */}
                     {analysisResult.tailoredPitch && (
-                      <div className="pt-2 border-t border-white/5">
-                        <div className="flex justify-between items-center mb-1.5">
-                          <span className="text-[11px] font-bold text-gray-300 uppercase">AI Tailored Intro Pitch:</span>
+                      <div className="pt-2 border-t border-[var(--border-hairline)]">
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="jg-label mb-0">Draft Intro Pitch</span>
                           <button
-                            onClick={copyPitchToClipboard}
-                            className="text-[10px] text-primary-300 hover:text-white bg-primary-500/10 px-2 py-0.5 rounded border border-primary-500/20 cursor-pointer"
+                            type="button"
+                            onClick={copyPitch}
+                            className="text-xs font-mono text-[var(--accent)] hover:underline cursor-pointer"
                           >
-                            {copiedPitch ? '✓ Copied!' : '📋 Copy Pitch'}
+                            {copied ? 'Copied' : 'Copy pitch'}
                           </button>
                         </div>
-                        <p className="text-xs text-gray-300 bg-surface-900 p-3 rounded-xl border border-white/5 whitespace-pre-line leading-relaxed font-mono">
+                        <pre className="text-xs font-mono whitespace-pre-wrap leading-relaxed text-[var(--text-secondary)] bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-xl p-3">
                           {analysisResult.tailoredPitch}
-                        </p>
+                        </pre>
                       </div>
                     )}
                   </div>
@@ -288,83 +255,119 @@ export default function AiCoreSyncModal({ isOpen, onClose }) {
               </div>
             )}
 
-            {/* Tab 2: Profile Optimizer */}
             {activeTab === 'optimize' && (
-              <div className="space-y-4 animate-fade-in text-xs sm:text-sm">
+              <div className="space-y-4">
                 <div>
-                  <label className="block text-[11px] font-semibold text-gray-400 uppercase mb-1">Target Desired Role</label>
+                  <label className="jg-label">Target Role</label>
                   <input
                     type="text"
+                    className="jg-input"
                     value={targetRole}
                     onChange={(e) => setTargetRole(e.target.value)}
-                    placeholder="e.g. Full Stack Engineer, React Specialist"
-                    className="input-field text-xs sm:text-sm"
+                    placeholder="e.g. Full Stack Engineer"
                   />
                 </div>
-
                 <button
-                  onClick={handleRunProfileOptimizer}
+                  type="button"
+                  onClick={handleOptimize}
                   disabled={optimizing}
-                  className="btn-primary w-full py-2.5 text-xs sm:text-sm font-semibold shadow-lg shadow-primary-500/25 bg-gradient-to-r from-purple-600 to-primary-600 disabled:opacity-50"
+                  className="jg-btn-primary w-full py-2.5"
                 >
-                  {optimizing ? 'Synchronizing & Optimizing Profile...' : 'Auto-Optimize Profile Headline & Skills 🚀'}
+                  {optimizing ? 'Updating profile in SQLite...' : 'Sync Recommended Headline & Skills'}
                 </button>
-
-                {optimizeMessage && (
-                  <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs animate-slide-up">
-                    {optimizeMessage}
+                {optimizeMsg.text && (
+                  <div
+                    className="p-3 rounded-xl border text-xs font-medium"
+                    style={{
+                      backgroundColor:
+                        optimizeMsg.tone === 'signal'
+                          ? 'var(--signal-bg)'
+                          : optimizeMsg.tone === 'danger'
+                            ? 'var(--danger-bg)'
+                            : 'var(--warn-bg)',
+                      borderColor:
+                        optimizeMsg.tone === 'signal'
+                          ? 'var(--signal-border)'
+                          : optimizeMsg.tone === 'danger'
+                            ? 'var(--danger-border)'
+                            : 'var(--warn-border)',
+                      color:
+                        optimizeMsg.tone === 'signal'
+                          ? 'var(--signal)'
+                          : optimizeMsg.tone === 'danger'
+                            ? 'var(--danger)'
+                            : 'var(--warn)',
+                    }}
+                  >
+                    {optimizeMsg.text}
                   </div>
                 )}
               </div>
             )}
 
-            {/* Tab 3: Live Diagnostics */}
             {activeTab === 'diagnostics' && (
-              <div className="space-y-3 animate-fade-in text-xs sm:text-sm">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-surface-950 border border-white/10">
-                    <div className="text-[10px] text-gray-400 font-mono">NEURAL CORE</div>
-                    <div className="text-sm sm:text-base font-bold text-emerald-400 mt-1 flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                      Active & Synced
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div className="jg-panel p-3.5">
+                    <div className="jg-label mb-1">DB Latency</div>
+                    <div className="text-xl font-bold font-mono text-[var(--text-primary)]">
+                      {statusData ? `${statusData.dbLatencyMs} ms` : '—'}
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-surface-950 border border-white/10">
-                    <div className="text-[10px] text-gray-400 font-mono">DATABASE LATENCY</div>
-                    <div className="text-sm sm:text-base font-bold text-primary-300 mt-1">
-                      0.8ms (Local SQLite)
+                  <div className="jg-panel p-3.5">
+                    <div className="jg-label mb-1">Indexed Jobs</div>
+                    <div className="text-xl font-bold font-mono text-[var(--text-primary)]">
+                      {statusData ? statusData.liveIndexedJobs : '—'}
+                    </div>
+                  </div>
+                  <div className="jg-panel p-3.5 col-span-2 sm:col-span-1">
+                    <div className="jg-label mb-1">Tracked Apps</div>
+                    <div className="text-xl font-bold font-mono text-[var(--text-primary)]">
+                      {statusData ? statusData.totalApplications : '—'}
                     </div>
                   </div>
                 </div>
 
-                <div className="p-4 rounded-xl bg-surface-950 border border-white/10 space-y-2 font-mono text-xs">
-                  <div className="flex justify-between text-gray-400">
-                    <span>ATS Portals Connected:</span>
-                    <span className="text-white font-bold">6 (Greenhouse, Lever, Ashby, Workable, LinkedIn, Naukri)</span>
+                <div className="rounded-xl border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] text-xs font-mono">
+                  <div className="flex justify-between gap-4 px-4 py-2.5">
+                    <span className="text-[var(--text-tertiary)]">Password Hashing</span>
+                    <span className="text-[var(--text-primary)] font-medium">
+                      {statusData?.passwordHashing || 'bcrypt (cost 12)'}
+                    </span>
                   </div>
-                  <div className="flex justify-between text-gray-400">
-                    <span>Extension Sync Protocol:</span>
-                    <span className="text-white font-bold">Chrome Manifest V3 · Session Token</span>
+                  <div className="flex justify-between gap-4 px-4 py-2.5">
+                    <span className="text-[var(--text-tertiary)]">Session Auth</span>
+                    <span className="text-[var(--text-primary)] font-medium text-right">
+                      {statusData?.authStandard || 'HS256 JWT (HttpOnly Cookie / Bearer)'}
+                    </span>
                   </div>
-                  <div className="flex justify-between text-gray-400">
-                    <span>Encryption Standard:</span>
-                    <span className="text-emerald-400 font-bold">JWT + Argon2 Hashing</span>
+                  <div className="flex justify-between gap-4 px-4 py-2.5">
+                    <span className="text-[var(--text-tertiary)]">ATS Source Mode</span>
+                    <span className="text-[var(--text-primary)] font-medium">
+                      {statusData?.jobsSourceMode || 'live+curated'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4 px-4 py-2.5">
+                    <span className="text-[var(--text-tertiary)]">Connected Portals</span>
+                    <span className="text-[var(--text-primary)] font-medium text-right">
+                      {(statusData?.atsParsers || []).join(', ') || 'Greenhouse, Lever, Ashby, Workable, LinkedIn, Naukri'}
+                    </span>
                   </div>
                 </div>
               </div>
             )}
-
           </div>
 
-          {/* Modal Footer */}
-          <div className="p-4 border-t border-white/10 bg-surface-950/80 flex justify-between items-center shrink-0">
-            <span className="text-[11px] text-gray-400">
-              ⚡ Local SQLite Engine Online
-            </span>
-            <button
+          {/* Footer */}
+          <div className="px-5 py-3 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--text-tertiary)]">
+            <Link
+              to="/ats"
               onClick={onClose}
-              className="btn-secondary py-1.5 px-4 text-xs font-semibold cursor-pointer"
+              className="text-[var(--accent)] font-semibold hover:underline"
             >
+              Open Full 3-Column ATS &amp; Referral Studio →
+            </Link>
+            <button type="button" onClick={onClose} className="jg-btn-secondary py-1.5 px-3.5 text-xs">
               Close
             </button>
           </div>

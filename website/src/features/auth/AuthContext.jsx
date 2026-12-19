@@ -1,98 +1,92 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { subscribeUnauthorized } from '../../services/api';
+import { authApi } from './auth.api';
 
-const AuthContext = createContext();
+const AuthContext = createContext({
+  user: null,
+  loading: true,
+  isAuthenticated: false,
+  login: async () => ({}),
+  signup: async () => ({}),
+  logout: async () => {},
+  updateUser: () => {},
+});
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(localStorage.getItem('token'));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function checkAuth() {
-      if (!token) {
-        setUser(null);
-        setLoading(false);
-        return;
-      }
-      try {
-        const res = await fetch('/api/auth/me', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setUser(data.user || data);
-        } else {
-          logout();
-        }
-      } catch (err) {
-        console.error('Auth check error:', err);
-        setUser(null);
-      } finally {
-        setLoading(false);
-      }
+    // Purge legacy localStorage JWT from older versions so tokens only live in HttpOnly cookies
+    try {
+      localStorage.removeItem('token');
+    } catch {
+      // storage restricted
     }
-    checkAuth();
-  }, [token]);
+
+    let active = true;
+    authApi
+      .getMe()
+      .then((res) => {
+        if (!active) return;
+        if (res.ok && res.data?.user) {
+          setUser(res.data.user);
+        } else {
+          setUser(null);
+        }
+      })
+      .catch(() => {
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    const unsub = subscribeUnauthorized(() => {
+      setUser(null);
+    });
+
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
 
   const login = async (email, password) => {
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-      const data = await res.json();
-      if (!res.ok) return { error: data.error || 'Login failed' };
-      
-      localStorage.setItem('token', data.token);
-      setToken(data.token);
-      setUser(data.user);
-      return { success: true };
-    } catch (err) {
-      return { error: err.message || 'Network error during login' };
-    }
+    const res = await authApi.login(email, password);
+    if (!res.ok) return { error: res.error || 'Invalid email or password.' };
+    setUser(res.data.user);
+    return { success: true };
   };
 
   const signup = async (name, email, password) => {
-    try {
-      const res = await fetch('/api/auth/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password })
-      });
-      const data = await res.json();
-      if (!res.ok) return { error: data.error || 'Signup failed' };
-      
-      localStorage.setItem('token', data.token);
-      setToken(data.token);
-      setUser(data.user);
-      return { success: true };
-    } catch (err) {
-      return { error: err.message || 'Network error during signup' };
-    }
+    const res = await authApi.signup(name, email, password);
+    if (!res.ok) return { error: res.error || 'Unable to create account.' };
+    setUser(res.data.user);
+    return { success: true };
   };
 
-  const updateUser = (updatedFields) => {
-    setUser(prev => prev ? { ...prev, ...updatedFields } : updatedFields);
+  const updateUser = (fields) => {
+    setUser((prev) => (prev ? { ...prev, ...fields } : fields));
   };
 
-  const logout = () => {
-    localStorage.removeItem('token');
-    setToken(null);
+  const logout = async () => {
+    await authApi.logout().catch(() => {});
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{
-      user,
-      token,
-      loading,
-      isAuthenticated: !!token,
-      login,
-      signup,
-      updateUser,
-      logout
-    }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        isAuthenticated: Boolean(user),
+        login,
+        signup,
+        updateUser,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

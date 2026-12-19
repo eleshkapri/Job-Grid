@@ -1,40 +1,100 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { ThemeProvider } from './config/theme';
 import { AuthProvider } from './features/auth/AuthContext';
-import Landing from './pages/Landing';
-import Login from './pages/Login';
-import Signup from './pages/Signup';
-import Dashboard from './pages/Dashboard';
-import Profile from './pages/Profile';
-import Jobs from './pages/Jobs';
-import Applications from './pages/Applications';
-import { ExtensionGuide, TermsPage, SecurityPage, ContactPage, LegalPage } from './pages/InfoModalPage';
+import ProtectedRoute from './components/ProtectedRoute';
+import LandingPage from './features/landing/LandingPage';
+import LoginPage from './features/auth/LoginPage';
+import SignupPage from './features/auth/SignupPage';
+import DashboardPage from './features/dashboard/DashboardPage';
+import JobsPage from './features/jobs/JobsPage';
+import ApplicationsPage from './features/applications/ApplicationsPage';
+import ProfilePage from './features/profile/ProfilePage';
+import AtsStudioPage from './features/ats/AtsStudioPage';
+import AtsReportPage from './features/ats/AtsReportPage';
+import AdminRoute from './features/admin/AdminRoute';
+import AdminLoginPage from './features/admin/AdminLoginPage';
+import AdminConsolePage from './features/admin/AdminConsolePage';
+import {
+  ContactPage,
+  ExtensionGuidePage,
+  PrivacyPage,
+  TermsPage,
+} from './features/info/InfoPages';
 
-function App() {
+export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route path="/jobs" element={<Jobs />} />
-          <Route path="/applications" element={<Applications />} />
-          
-          {/* Footer & Helper routes */}
-          <Route path="/extension" element={<ExtensionGuide />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="/terms" element={<TermsPage />} />
-          <Route path="/security" element={<SecurityPage />} />
-          <Route path="/privacy" element={<LegalPage title="Privacy Policy" />} />
-          
-          {/* Catch-all fallback */}
-          <Route path="*" element={<Landing />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            {/* Public routes */}
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/jobs" element={<JobsPage />} />
+            <Route path="/extension" element={<ExtensionGuidePage />} />
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+
+            {/* Private operator console (not linked from public UI) */}
+            <Route path="/admin/login" element={<AdminLoginPage />} />
+            <Route
+              path="/admin"
+              element={
+                <AdminRoute>
+                  <AdminConsolePage />
+                </AdminRoute>
+              }
+            />
+
+            {/* Protected candidate workspace routes */}
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute>
+                  <DashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/applications"
+              element={
+                <ProtectedRoute>
+                  <ApplicationsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/ats"
+              element={
+                <ProtectedRoute>
+                  <AtsStudioPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/ats/:reportId"
+              element={
+                <ProtectedRoute>
+                  <AtsReportPage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Fallback */}
+            <Route path="*" element={<LandingPage />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
-
-export default App;

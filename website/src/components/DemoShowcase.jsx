@@ -1,281 +1,290 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import StatusPill from './StatusPill';
+
+const SLIDES = [
+  {
+    index: '01',
+    tag: 'Chrome MV3 Autofill',
+    shortTag: 'Autofill',
+    title: 'One-click form injection',
+    caption:
+      'Content scripts detect LinkedIn Easy Apply and Naukri modals, bypassing React native setters to populate your verified profile safely inside your own browser session.',
+    metrics: [
+      { label: 'Target', value: 'LinkedIn · Naukri' },
+      { label: 'Storage', value: 'Session Storage' },
+      { label: 'Credentials', value: 'Zero stored' },
+    ],
+    desktopHeader: 'linkedin.com/jobs/easy-apply',
+    desktopTitle: 'Senior Frontend Engineer · Easy Apply',
+    desktopBadge: 'Detected',
+    rows: [
+      { key: 'Candidate', val: 'Master Profile · Synced', ok: true },
+      { key: 'Resume', val: 'UUID Vault (Magic-Byte Verified PDF)', ok: true },
+      { key: 'Skills', val: 'React, Node.js, SQLite, REST API', ok: true },
+    ],
+    mobileLabel: 'Extension Popup',
+    mobileTitle: 'Ready to fill',
+    mobileSub: '3 fields mapped · review before submit',
+  },
+  {
+    index: '02',
+    tag: 'Public ATS Aggregator',
+    shortTag: 'ATS Sync',
+    title: 'Multi-board discovery engine',
+    caption:
+      'Aggregates public postings directly from Greenhouse, Lever, Ashby, and Workable with 6-second timeouts, URL scheme sanitization, and deduplication cached in memory.',
+    metrics: [
+      { label: 'Boards', value: '4 Live + 2 Launch' },
+      { label: 'Timeout', value: '6s AbortSignal' },
+      { label: 'Cache TTL', value: '5 min' },
+    ],
+    desktopHeader: 'jobgrid.app/jobs?remoteOnly=true',
+    desktopTitle: 'Live ATS Stream · Deduplicated',
+    desktopBadge: 'Synced',
+    rows: [
+      { key: 'Stripe', val: 'Frontend Engineer · Greenhouse', ok: true },
+      { key: 'Linear', val: 'React Developer · Ashby (Remote)', ok: true },
+      { key: 'Spotify', val: 'Software Engineer I · Lever', ok: true },
+    ],
+    mobileLabel: 'Mobile Filter Dock',
+    mobileTitle: 'Remote Only · On',
+    mobileSub: 'Filtered by saved location',
+  },
+  {
+    index: '03',
+    tag: 'Hardened SQLite Pipeline',
+    shortTag: 'Pipeline',
+    title: 'Real-time tracking & CSV export',
+    caption:
+      'Every submission persists with parameterized SQLite queries in WAL mode, ownership checks per user, JWT revocation on sign-out, and formula-safe CSV export.',
+    metrics: [
+      { label: 'Database', value: 'SQLite WAL' },
+      { label: 'Hashing', value: 'bcrypt (cost 12)' },
+      { label: 'Export', value: 'Formula-safe CSV' },
+    ],
+    desktopHeader: 'jobgrid.app/applications',
+    desktopTitle: 'Application Tracker · Owner-Scoped',
+    desktopBadge: 'Verified',
+    rows: [
+      { key: 'Applied → Interview', val: 'PATCH /api/applications/:id', ok: true },
+      { key: 'Cross-user probe', val: 'Blocked with HTTP 403 Forbidden', ok: true },
+      { key: 'CSV formula cell', val: "Prefix neutralized ('=CMD|...)", ok: true },
+    ],
+    mobileLabel: 'Pipeline Summary',
+    mobileTitle: 'Zero page reload',
+    mobileSub: 'Inline status & notes sync live',
+  },
+];
 
 export default function DemoShowcase() {
-  const [activeTab, setActiveTab] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [active, setActive] = useState(0);
+  const [autoplay, setAutoplay] = useState(true);
   const [progress, setProgress] = useState(0);
 
-  const demoSteps = [
-    {
-      id: 0,
-      title: '1. Instant Form Autofill',
-      subtitle: 'Chrome Extension in Action',
-      badge: 'Manifest V3 Extension',
-      icon: '⚡',
-      accent: 'from-primary-500 to-indigo-500',
-      description: 'Our extension detects job forms on LinkedIn & Naukri and fills name, contact, resume, skills, and experience with a single click.',
-      metrics: { speed: '0.4s Autofill', accuracy: '100% Match', compatibility: 'Easy Apply' }
-    },
-    {
-      id: 1,
-      title: '2. Live ATS Discovery',
-      subtitle: 'Greenhouse & Lever Aggregator',
-      badge: 'Public Boards API',
-      icon: '🌐',
-      accent: 'from-purple-500 to-pink-500',
-      description: 'Discovers verified openings directly from startup career boards (Greenhouse, Lever, Ashby, Workable) with location filters.',
-      metrics: { latency: 'Real-time sync', sources: '6+ ATS Portals', filters: 'Remote / On-site' }
-    },
-    {
-      id: 2,
-      title: '3. Real-Time Pipeline Tracker',
-      subtitle: 'SQLite Central Dashboard',
-      badge: 'Live Database Sync',
-      icon: '📊',
-      accent: 'from-emerald-500 to-teal-500',
-      description: 'Every submitted application automatically syncs to your personal SQLite database, updating stats and interview stages live.',
-      metrics: { db: 'Zero Latency', status: 'Instant Update', security: 'Encrypted' }
-    }
-  ];
-
-  // Auto-advance demo progress
   useEffect(() => {
-    if (!isPlaying) return;
-    const interval = setInterval(() => {
+    if (!autoplay) return undefined;
+    const timer = setInterval(() => {
       setProgress((prev) => {
         if (prev >= 100) {
-          setActiveTab((curr) => (curr + 1) % demoSteps.length);
+          setActive((curr) => (curr + 1) % SLIDES.length);
           return 0;
         }
-        return prev + 1.25;
+        return prev + 1.4;
       });
-    }, 50);
+    }, 65);
+    return () => clearInterval(timer);
+  }, [autoplay]);
 
-    return () => clearInterval(interval);
-  }, [isPlaying, demoSteps.length]);
-
-  const handleTabChange = (index) => {
-    setActiveTab(index);
+  const jumpTo = (idx) => {
+    setActive((idx + SLIDES.length) % SLIDES.length);
     setProgress(0);
   };
 
-  const currentStep = demoSteps[activeTab];
+  const slide = SLIDES[active];
 
   return (
-    <div className="w-full relative">
-      {/* Glow Backdrop */}
-      <div className="absolute -inset-1 bg-gradient-to-r from-primary-500/20 via-purple-500/20 to-accent-400/20 rounded-3xl blur-2xl opacity-60 pointer-events-none" />
-
-      {/* Main Glass Shell Container */}
-      <div className="relative card-glass rounded-3xl border border-white/15 bg-surface-900/95 backdrop-blur-2xl shadow-2xl overflow-hidden">
-        
-        {/* macOS Window Title Bar */}
-        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-white/[0.03] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-red-500/80 border border-red-600/40" />
-            <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-yellow-500/80 border border-yellow-600/40" />
-            <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-green-500/80 border border-green-600/40" />
-            <span className="ml-2 sm:ml-3 text-[11px] sm:text-xs font-mono text-gray-400 font-medium truncate max-w-[160px] sm:max-w-none">
-              jobgrid-demo-v2.6 · Interactive Preview
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => setIsPlaying(!isPlaying)}
-              className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-semibold text-gray-300 transition-colors flex items-center gap-1 cursor-pointer border border-white/10"
-            >
-              <span>{isPlaying ? '⏸ Pause' : '▶ Play'}</span>
-            </button>
-            <span className="text-[10px] sm:text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-              <span className="hidden sm:inline">Live Demo</span>
-              <span className="sm:hidden">Live</span>
-            </span>
-          </div>
+    <div className="rounded-[2rem] border border-[var(--border-hairline)] bg-[var(--bg-frame)] p-4 sm:p-6 lg:p-8 shadow-[var(--shadow-md)] relative overflow-hidden">
+      {/* Studio Top Bar (Reel 2 Framing) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+            Full Stack
+          </span>
+          <span className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+            MV3 Extension
+          </span>
+          <span className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+            SQLite WAL
+          </span>
         </div>
 
-        {/* Step Navigation Pill Tabs */}
-        <div className="p-3 sm:p-6 border-b border-white/10 bg-surface-950/40">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
-            {demoSteps.map((step, idx) => (
-              <button
-                key={step.id}
-                onClick={() => handleTabChange(idx)}
-                className={`p-3 sm:p-3.5 rounded-2xl text-left transition-all relative overflow-hidden cursor-pointer border ${
-                  activeTab === idx
-                    ? 'bg-surface-800/90 border-primary-500/60 shadow-lg shadow-primary-500/10'
-                    : 'bg-white/[0.02] border-white/5 hover:bg-white/[0.05] hover:border-white/15'
-                }`}
-              >
-                {/* Progress bar line for active tab */}
-                {activeTab === idx && (
-                  <div 
-                    className="absolute bottom-0 left-0 h-1 bg-gradient-to-r from-primary-500 to-purple-400 transition-all duration-75"
-                    style={{ width: `${progress}%` }}
-                  />
-                )}
+        <StatusPill tone="signal" pulse={autoplay}>
+          DESKTOP + MOBILE BUILD
+        </StatusPill>
 
-                <div className="flex items-center gap-2.5 sm:gap-3">
-                  <span className="text-lg sm:text-xl p-1.5 sm:p-2 rounded-xl bg-white/5 shrink-0">{step.icon}</span>
-                  <div className="min-w-0 flex-1">
-                    <div className={`text-xs font-bold truncate ${activeTab === idx ? 'text-white' : 'text-gray-400'}`}>
-                      {step.title}
-                    </div>
-                    <div className="text-[10px] sm:text-[11px] text-gray-500 truncate mt-0.5">
-                      {step.subtitle}
-                    </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAutoplay((prev) => !prev)}
+            className="h-8 px-3 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[11px] font-mono font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
+          >
+            {autoplay ? '|| AUTOPLAY' : '▶ PAUSE'}
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpTo(active - 1)}
+            aria-label="Previous slide"
+            className="w-8 h-8 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
+          >
+            ←
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpTo(active + 1)}
+            aria-label="Next slide"
+            className="w-8 h-8 rounded-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--text-primary)] hover:border-[var(--border-strong)] cursor-pointer"
+          >
+            →
+          </button>
+        </div>
+      </div>
+
+      {/* Main Synced Studio Stage */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={slide.index}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
+        >
+          {/* Left Copy & Outlined Index */}
+          <div className="lg:col-span-5 space-y-4 relative">
+            <div className="flex items-end gap-3">
+              <span
+                className="font-mono text-5xl sm:text-6xl font-semibold leading-none select-none opacity-25 text-[var(--text-primary)]"
+              >
+                {slide.index}
+              </span>
+              <span className="jg-label mb-1.5 text-[var(--accent)]">{slide.tag}</span>
+            </div>
+
+            <h3 className="text-2xl sm:text-3xl font-bold text-[var(--text-primary)] leading-tight">
+              {slide.title}
+            </h3>
+
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+              {slide.caption}
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              {slide.metrics.map((m) => (
+                <div key={m.label} className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-2.5">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">
+                    {m.label}
+                  </div>
+                  <div className="text-xs font-semibold text-[var(--text-primary)] mt-1 break-words">
+                    {m.value}
                   </div>
                 </div>
-              </button>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
 
-        {/* Interactive Demo Viewport Display */}
-        <div className="p-4 sm:p-8 lg:p-10">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.3 }}
-              className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center"
-            >
-              {/* Left Details */}
-              <div className="lg:col-span-5 space-y-4 sm:space-y-5">
-                <span className={`inline-block px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-gradient-to-r ${currentStep.accent} text-white shadow-md`}>
-                  {currentStep.badge}
+          {/* Right Synchronized Desktop + Mobile Preview Mockups */}
+          <div className="lg:col-span-7 relative flex flex-col sm:flex-row items-stretch sm:items-end gap-4">
+            {/* Desktop Window Mockup */}
+            <div className="flex-1 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-[var(--shadow-lg)] overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-strong)]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-strong)]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--border-strong)]" />
+                </div>
+                <span className="text-[10px] font-mono text-[var(--text-tertiary)] truncate max-w-[190px]">
+                  {slide.desktopHeader}
                 </span>
+                <span className="w-4" />
+              </div>
 
-                <h3 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-white leading-tight">
-                  {currentStep.subtitle}
-                </h3>
+              <div className="p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-hairline)]">
+                  <span className="text-xs sm:text-sm font-semibold text-[var(--text-primary)] truncate">
+                    {slide.desktopTitle}
+                  </span>
+                  <StatusPill tone="signal">{slide.desktopBadge}</StatusPill>
+                </div>
 
-                <p className="text-gray-300 text-xs sm:text-sm leading-relaxed">
-                  {currentStep.description}
-                </p>
-
-                {/* Metrics Badges */}
-                <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-2">
-                  {Object.entries(currentStep.metrics).map(([key, val]) => (
-                    <div key={key} className="p-2.5 sm:p-3 rounded-xl bg-surface-950/60 border border-white/5 text-center">
-                      <div className="text-[10px] text-gray-400 uppercase font-mono">{key}</div>
-                      <div className="text-xs sm:text-sm font-bold text-white mt-0.5 truncate">{val}</div>
+                <div className="space-y-2">
+                  {slide.rows.map((row) => (
+                    <div
+                      key={row.key}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-hairline)] text-xs"
+                    >
+                      <span className="text-[var(--text-secondary)] font-medium">{row.key}</span>
+                      <span className="font-mono text-[11px] text-[var(--text-primary)] truncate">
+                        {row.val}
+                      </span>
                     </div>
                   ))}
                 </div>
               </div>
+            </div>
 
-              {/* Right Interactive Simulation Canvas */}
-              <div className="lg:col-span-7 bg-surface-950 rounded-2xl border border-white/10 p-4 sm:p-6 shadow-inner relative overflow-hidden min-h-[260px] sm:min-h-[320px] flex flex-col justify-between">
-                
-                {/* Visual Simulation for Step 0: Extension Form Autofill */}
-                {activeTab === 0 && (
-                  <div className="space-y-3 sm:space-y-4 animate-fade-in text-xs sm:text-sm">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-md bg-blue-600 flex items-center justify-center text-white font-bold text-xs shrink-0">in</span>
-                        <span className="font-semibold text-white truncate text-xs sm:text-sm">Senior React Developer · Easy Apply</span>
-                      </div>
-                      <span className="badge-success text-[10px] sm:text-xs">Detected</span>
-                    </div>
-
-                    <div className="space-y-2 font-mono text-[11px] sm:text-xs text-gray-300">
-                      <div className="flex justify-between p-2 rounded-lg bg-surface-900 border border-white/5 items-center">
-                        <span className="text-gray-400">Full Name:</span>
-                        <span className="text-emerald-400 font-semibold truncate ml-2">✓ Verified Profile</span>
-                      </div>
-                      <div className="flex justify-between p-2 rounded-lg bg-surface-900 border border-white/5 items-center">
-                        <span className="text-gray-400">Resume Attached:</span>
-                        <span className="text-emerald-400 font-semibold truncate ml-2">✓ Master_Resume.pdf</span>
-                      </div>
-                      <div className="flex justify-between p-2 rounded-lg bg-surface-900 border border-white/5 items-center">
-                        <span className="text-gray-400">Skills Matching:</span>
-                        <span className="text-emerald-400 font-semibold truncate ml-2">✓ React, TS, Tailwind, Node</span>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 flex items-center justify-between">
-                      <span className="text-[10px] text-gray-500">Auto-filled in 420ms</span>
-                      <button className="btn-primary py-1.5 px-3 sm:px-4 text-xs">
-                        🚀 Submit Application
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Visual Simulation for Step 1: Real-time ATS Board Fetching */}
-                {activeTab === 1 && (
-                  <div className="space-y-3 animate-fade-in text-xs sm:text-sm">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-purple-400 animate-ping shrink-0" />
-                        <span className="font-semibold text-white text-xs sm:text-sm">Live ATS Board Stream</span>
-                      </div>
-                      <span className="text-[10px] sm:text-xs font-mono text-gray-400">6 Boards Active</span>
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="p-2.5 rounded-xl bg-surface-900 border border-white/5 flex items-center justify-between">
-                        <div className="truncate mr-2">
-                          <div className="font-bold text-white text-xs truncate">Software Engineer I</div>
-                          <div className="text-[11px] text-gray-400">Stripe · San Francisco / Remote</div>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">Greenhouse</span>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-surface-900 border border-white/5 flex items-center justify-between">
-                        <div className="truncate mr-2">
-                          <div className="font-bold text-white text-xs truncate">Frontend Engineer (Design)</div>
-                          <div className="text-[11px] text-gray-400">Linear · Remote (Global)</div>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30 shrink-0">Ashby</span>
-                      </div>
-                    </div>
-
-                    <div className="pt-1 text-center text-[10px] sm:text-xs text-accent-400 font-semibold">
-                      ✓ Direct application endpoint generated automatically
-                    </div>
-                  </div>
-                )}
-
-                {/* Visual Simulation for Step 2: Central SQLite Database Sync */}
-                {activeTab === 2 && (
-                  <div className="space-y-3 animate-fade-in text-xs sm:text-sm">
-                    <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                      <span className="font-semibold text-white text-xs sm:text-sm">Live SQLite Database Stream</span>
-                      <span className="text-[10px] text-emerald-400 font-mono flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                        SYNCED
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                      <div className="p-3 rounded-xl bg-surface-900 border border-white/5">
-                        <div className="text-[10px] text-gray-400 font-mono">STATUS</div>
-                        <div className="text-xs sm:text-sm font-bold text-primary-300 mt-1">Applied & Logged</div>
-                      </div>
-                      <div className="p-3 rounded-xl bg-surface-900 border border-white/5">
-                        <div className="text-[10px] text-gray-400 font-mono">ENCRYPTION</div>
-                        <div className="text-xs sm:text-sm font-bold text-emerald-400 mt-1">Local & Private</div>
-                      </div>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-primary-500/10 border border-primary-500/20 text-center">
-                      <span className="text-xs text-primary-300 font-semibold">
-                        📊 Dashboard and tracker update automatically with zero page reload
-                      </span>
-                    </div>
-                  </div>
-                )}
-
+            {/* Companion Mobile Frame */}
+            <div className="sm:w-44 shrink-0 rounded-[1.75rem] bg-[var(--bg-surface)] border-2 border-[var(--border-strong)] shadow-[var(--shadow-lg)] p-3 flex flex-col justify-between gap-3">
+              <div className="w-12 h-1 rounded-full bg-[var(--border-strong)] mx-auto" />
+              <div className="space-y-2 py-2">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--accent)]">
+                  {slide.mobileLabel}
+                </span>
+                <div className="text-sm font-bold text-[var(--text-primary)] leading-snug">
+                  {slide.mobileTitle}
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)] leading-snug">
+                  {slide.mobileSub}
+                </div>
               </div>
-            </motion.div>
-          </AnimatePresence>
-        </div>
+              <div className="h-7 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] text-[10px] font-semibold flex items-center justify-center">
+                Sync Active · {slide.index}
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      </AnimatePresence>
 
+      {/* Bottom Slide Switcher with Progress Track */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-6 pt-5 border-t border-[var(--border-hairline)]">
+        {SLIDES.map((item, idx) => (
+          <button
+            key={item.index}
+            type="button"
+            onClick={() => jumpTo(idx)}
+            className={`relative overflow-hidden text-left rounded-xl p-3 border transition-colors cursor-pointer ${
+              idx === active
+                ? 'bg-[var(--bg-surface)] border-[var(--accent-border)]'
+                : 'bg-transparent border-[var(--border-hairline)] hover:bg-[var(--bg-surface)]/60'
+            }`}
+          >
+            {idx === active && (
+              <div
+                className="absolute bottom-0 left-0 h-0.5 bg-[var(--accent)] transition-all duration-75"
+                style={{ width: `${progress}%` }}
+              />
+            )}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2">
+              <span className={`font-mono text-xs font-semibold ${idx === active ? 'text-[var(--accent)]' : 'text-[var(--text-tertiary)]'}`}>
+                {item.index}
+              </span>
+              <span className={`text-xs font-semibold ${idx === active ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`}>
+                <span className="sm:hidden">{item.shortTag}</span>
+                <span className="hidden sm:inline">{item.tag}</span>
+              </span>
+            </div>
+          </button>
+        ))}
       </div>
     </div>
   );
