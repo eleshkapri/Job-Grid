@@ -1,0 +1,12 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+
+# Local SQLite database & private resume uploads
+data/
+uploads/
+*.db
+*.db-wal
+*.db-shm

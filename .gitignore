@@ -8,11 +8,16 @@ build/
 
 # Environment variables
 .env
+.env.local
 
 # SQLite Data and Uploads
-server/data/
-server/uploads/
+Backend/data/
+Backend/uploads/
+data/
+uploads/
 *.db
+*.db-wal
+*.db-shm
 
 # System files
 .DS_Store

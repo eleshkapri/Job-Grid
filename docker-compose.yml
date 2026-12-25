@@ -1,0 +1,89 @@
+# Full multi-service stack for Job Grid (run with: docker compose up --build)
+# Requires Docker Engine / Docker Desktop (not executed on hosts without Docker).
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
+      - api-1
+      - api-2
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./Frontend
+      args:
+        VITE_API_URL: ""
+    restart: unless-stopped
+
+  api-1:
+    build: ./Backend
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      SERVICE_MODE: all
+      JWT_SECRET: ${JWT_SECRET:-replace_with_32plus_char_random_secret_before_deploy}
+      CORS_ORIGINS: http://localhost
+      REDIS_URL: redis://redis:6379
+      DB_CLIENT: sqlite
+      DB_PATH: /app/data/jobgrid.db
+      # Optional PostgreSQL parity connection (apply Backend/src/config/postgres.schema.sql)
+      # DATABASE_URL: postgres://jobgrid:change_me@postgres:5432/jobgrid
+    volumes:
+      - jobgrid_data:/app/data
+      - jobgrid_uploads:/app/uploads
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api-2:
+    build: ./Backend
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      SERVICE_MODE: jobs
+      JWT_SECRET: ${JWT_SECRET:-replace_with_32plus_char_random_secret_before_deploy}
+      CORS_ORIGINS: http://localhost
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: jobgrid
+      POSTGRES_USER: jobgrid
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./Backend/src/config/postgres.schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobgrid -d jobgrid"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  jobgrid_data:
+  jobgrid_uploads:
+  pg_data:
